@@ -62,12 +62,12 @@ export default function HairConsultationChatDetailPage() {
   const {
     userHairConsultationChatChannels,
     updateChannelUserInfo,
-    resetUnreadCount,
+    markChannelMessagesRead,
     subscribeToMine,
   } = useHairConsultationChatChannelStore((state) => ({
     userHairConsultationChatChannels: state.userHairConsultationChatChannels,
     updateChannelUserInfo: state.updateChannelUserInfo,
-    resetUnreadCount: state.resetUnreadCount,
+    markChannelMessagesRead: state.markChannelMessagesRead,
     subscribeToMine: state.subscribeToMine,
   }));
 
@@ -137,8 +137,14 @@ export default function HairConsultationChatDetailPage() {
 
     // 채팅방 입장 시 상대방 정보 업데이트 (항상 서버에서 가져와서 Firestore 업데이트)
     updateChannelUserInfo(chatChannelId, userId);
-    resetUnreadCount(chatChannelId, userId);
-  }, [userId, chatChannelId, resolvedUserChannelId, updateChannelUserInfo, resetUnreadCount]);
+    markChannelMessagesRead(chatChannelId, userId);
+  }, [
+    userId,
+    chatChannelId,
+    resolvedUserChannelId,
+    updateChannelUserInfo,
+    markChannelMessagesRead,
+  ]);
 
   const sendMessage = useSendMessage();
 

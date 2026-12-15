@@ -27,12 +27,12 @@ export default function MessageSection({ userChannel }: MessageSectionProps) {
   const { user } = useAuthContext();
   const userId = user.id.toString();
 
-  const { updateUserLastReadAt, subscribeToOtherUser, resetUnreadCount } =
-    useHairConsultationChatChannelStore((state) => ({
-      updateUserLastReadAt: state.updateUserLastReadAt,
+  const { markChannelMessagesRead, subscribeToOtherUser } = useHairConsultationChatChannelStore(
+    (state) => ({
+      markChannelMessagesRead: state.markChannelMessagesRead,
       subscribeToOtherUser: state.subscribeToOtherUser,
-      resetUnreadCount: state.resetUnreadCount,
-    }));
+    }),
+  );
 
   useEffect(() => {
     if (!userChannel.channelId || !userChannel.otherUser?.id) return;
@@ -49,28 +49,19 @@ export default function MessageSection({ userChannel }: MessageSectionProps) {
 
   useEffect(() => {
     if (!userChannel.channelId || !userId || loading) return;
+    // 앱이 백그라운드인 동안 도착한 메시지는 사용자가 보지 않았으므로 읽음으로
+    // 기록하지 않는다. 화면이 다시 보이면 아래 visibilitychange에서 기록한다.
+    if (document.visibilityState !== 'visible') return;
 
-    // 메시지가 변경될 때마다 lastReadAt 업데이트
-    updateUserLastReadAt(userChannel.channelId, userId);
-  }, [userChannel.channelId, userId, messages.length, loading, updateUserLastReadAt]);
-
-  // cleanup을 위한 별도 useEffect
-  // 주의: clearMessages는 페이지 레벨에서 처리하므로 여기서는 호출하지 않음
-  useEffect(() => {
-    return () => {
-      if (userId && userChannel.channelId) {
-        resetUnreadCount(userChannel.channelId, userId);
-        // clearMessages는 페이지 레벨에서 채널 변경 시에만 호출
-      }
-    };
-  }, [resetUnreadCount, userChannel.channelId, userId]);
+    void markChannelMessagesRead(userChannel.channelId, userId);
+  }, [userChannel.channelId, userId, messages.length, loading, markChannelMessagesRead]);
 
   useEffect(() => {
     if (!userChannel?.channelId || !userId) return;
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        updateUserLastReadAt(userChannel.channelId, userId);
+        void markChannelMessagesRead(userChannel.channelId, userId);
       }
     };
 
@@ -79,7 +70,7 @@ export default function MessageSection({ userChannel }: MessageSectionProps) {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [updateUserLastReadAt, userChannel.channelId, userId]);
+  }, [markChannelMessagesRead, userChannel.channelId, userId]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });

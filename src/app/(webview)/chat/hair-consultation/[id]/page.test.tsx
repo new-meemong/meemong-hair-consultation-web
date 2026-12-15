@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   back: vi.fn(),
   clearMessages: vi.fn(),
   closeAppWebView: vi.fn(),
-  resetUnreadCount: vi.fn(),
+  markChannelMessagesRead: vi.fn(),
   sendMessage: vi.fn(),
   setLoading: vi.fn(),
   subscribeToMessages: vi.fn(() => vi.fn()),
@@ -42,7 +42,7 @@ vi.mock('@/features/chat/store/hair-consultation-chat-channel-store', () => ({
     selector({
       userHairConsultationChatChannels: mocks.userChannels,
       updateChannelUserInfo: mocks.updateChannelUserInfo,
-      resetUnreadCount: mocks.resetUnreadCount,
+      markChannelMessagesRead: mocks.markChannelMessagesRead,
       subscribeToMine: mocks.subscribeToMine,
     }),
 }));

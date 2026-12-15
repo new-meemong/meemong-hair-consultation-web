@@ -68,10 +68,8 @@ interface ChatChannelState {
 
   subscribeToChannels: (userId: number) => () => void;
 
-  // 해당 채널의 유저 unreadCount 초기화
-  resetUnreadCount: (channelId: string, userId: string) => Promise<void>;
-
-  updateUserLastReadAt: (channelId: string, userId: string) => Promise<void>;
+  // 해당 채널의 안읽음 수를 0으로 만들고 읽음 시각을 서버 시각으로 기록
+  markChannelMessagesRead: (channelId: string, userId: string) => Promise<void>;
 
   pinChannel: (channelId: string, userId: string) => Promise<void>;
   unpinChannel: (channelId: string, userId: string) => Promise<void>;
@@ -319,44 +317,39 @@ export const useHairConsultationChatChannelStore = create<ChatChannelState>((set
     return unsubscribe;
   },
 
-  resetUnreadCount: async (channelId: string, userId: string) => {
+  markChannelMessagesRead: async (channelId: string, userId: string) => {
     try {
       const ref = doc(db, getDbPath(userId), channelId);
 
-      // 현재 unreadCount 값을 읽어옴
-      const snap = await getDoc(ref);
-      const currentUnreadCount = snap.exists() ? snap.data().unreadCount || 0 : 0;
+      // 읽은 개수와 0 기록 사이에 도착한 메시지의 증가분을 덮어쓰지 않도록
+      // 같은 transaction에서 차감할 개수를 확정하고, 상대 말풍선의 '읽음'
+      // 기준인 lastReadAt도 서버 시각으로 함께 기록한다.
+      const currentUnreadCount = await runTransaction(db, async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists()) return 0;
 
-      // Firestore 업데이트
-      await updateDoc(ref, {
-        unreadCount: 0,
-        updatedAt: serverTimestamp(),
+        const rawUnreadCount = snapshot.data().unreadCount;
+        const unreadCount =
+          typeof rawUnreadCount === 'number' && rawUnreadCount > 0 ? rawUnreadCount : 0;
+
+        transaction.update(ref, {
+          unreadCount: 0,
+          lastReadAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return unreadCount;
       });
 
-      // 서버 unreadCount 동기화: 현재 사용자의 unreadCount 감소
-      if (currentUnreadCount > 0) {
-        try {
-          await updateChattingUnreadCount(Number(userId), -currentUnreadCount);
-        } catch (error) {
-          // 서버 동기화 실패는 로그만 남기고 Firestore 업데이트는 성공 처리
-          console.error('서버 unreadCount 동기화 실패 (채팅방 입장):', error);
-        }
+      if (currentUnreadCount <= 0) return;
+
+      try {
+        await updateChattingUnreadCount(Number(userId), -currentUnreadCount);
+      } catch (error) {
+        // 서버 동기화 실패는 로그만 남기고 Firestore 읽음 처리는 성공으로 유지한다.
+        console.error('서버 unreadCount 동기화 실패:', error);
       }
     } catch (error) {
-      console.error('안 읽은 메시지 카운트 리셋 중 오류 발생:', error);
-    }
-  },
-
-  updateUserLastReadAt: async (channelId: string, userId: string) => {
-    try {
-      const userMetaRef = doc(db, getDbPath(userId), channelId);
-
-      await updateDoc(userMetaRef, {
-        lastReadAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      console.error('사용자 lastReadAt 업데이트 중 오류 발생:', error);
+      console.error('헤어상담 채팅 읽음 처리 중 오류 발생:', error);
     }
   },
 
